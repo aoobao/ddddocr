@@ -874,33 +874,70 @@ DDDDOCR_OCR=true DDDDOCR_BETA=true DDDDOCR_WORKERS=4 docker-compose up -d
 
 API 服务提供了以下接口：
 
-#### 1. 文字识别接口 (OCR)
+#### 1. 文字识别接口 (OCR / 验证码)
+
+服务启动后即可识别，无需额外初始化。支持三种入参：
+
+**方式 A：HTTP 图片地址**
+
+```
+POST /ocr
+POST /ocr/url
+```
+
+```json
+{
+  "url": "https://example.com/captcha.png"
+}
+```
+
+也可以用 GET 快速测试：
+
+```
+GET /ocr/url?url=https://example.com/captcha.png
+```
+
+**方式 B：图片 Base64**
 
 ```
 POST /ocr
 ```
 
-请求体：
-
 ```json
 {
-  "image": "图片的Base64编码字符串",
-  "probability": false,
-  "colors": [],
-  "custom_color_ranges": null
+  "image": "图片的Base64编码字符串，支持 data:image/png;base64, 前缀"
 }
 ```
 
-响应：
+**方式 C：上传图片文件（jpeg/png/webp/gif/bmp/tiff）**
+
+```
+POST /ocr/file
+```
+
+表单字段名：`file`
+
+三种方式的成功响应均为：
 
 ```json
 {
-  "result": "识别到的文字",
+  "result": "识别到的验证码文字",
   "processing_time": 0.123
 }
 ```
 
-> **注意**：当 `probability=true` 时，API 会返回 `result` 为一个字典，包含 `charsets` 与 `probability` 字段，结构与本地 `classification(probability=True)` 一致。
+可选字段（JSON）：
+
+- `probability`: 是否返回概率信息
+- `png_fix`: 透明 PNG 是否补白
+- `colors`: 颜色过滤，如 `["red", "blue"]`
+- `charset_range`: 字符集范围，`0` 表示纯数字
+
+> **安全说明**：按 URL 拉取图片时默认拒绝访问本机/内网地址。如需识别内网图片，设置环境变量 `DDDDOCR_ALLOW_PRIVATE_URLS=true`。
+
+> **注意**：当 `probability=true` 时，API 会返回 `result` 为一个字典，包含识别详情。
+
+首页 `GET /` 提供三种入参的在线试用页。`POST /captcha`、`/captcha/url`、`/captcha/file` 是上述接口的别名。
 
 #### 2. 目标检测接口
 
@@ -1036,6 +1073,16 @@ POST /ocr/file
 
 ### API 客户端示例
 
+#### Python 示例 (HTTP 图片地址)
+
+```python
+import requests
+
+url = "http://localhost:8000/ocr"
+response = requests.post(url, json={"url": "https://example.com/captcha.png"})
+print(response.json()["result"])
+```
+
 #### Python 示例 (Base64编码方式)
 
 ```python
@@ -1088,6 +1135,8 @@ print(f"识别结果: {result['result']}")
 | `DDDDOCR_SHOW_AD` | true | 是否显示广告 |
 | `DDDDOCR_IMPORT_ONNX_PATH` | "" | 自定义模型路径 |
 | `DDDDOCR_CHARSETS_PATH` | "" | 自定义字符集路径 |
+| `DDDDOCR_ALLOW_PRIVATE_URLS` | false | 是否允许按 URL 拉取内网/本机图片 |
+| `DDDDOCR_URL_TIMEOUT` | 15 | 按 URL 下载图片的超时秒数 |
 
 ## 许可证
 

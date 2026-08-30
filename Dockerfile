@@ -52,6 +52,8 @@ ENV DDDDOCR_SHOW_AD=true       # 是否显示广告
 # 自定义模型配置（需要挂载卷才能访问）
 ENV DDDDOCR_IMPORT_ONNX_PATH="" # 自定义模型路径
 ENV DDDDOCR_CHARSETS_PATH=""    # 自定义字符集路径
+ENV DDDDOCR_ALLOW_PRIVATE_URLS=false
+ENV DDDDOCR_URL_TIMEOUT=15
 
 # 暴露端口（与 DDDDOCR_PORT 环境变量保持一致）
 EXPOSE 8000

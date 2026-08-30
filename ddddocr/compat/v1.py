@@ -15,6 +15,19 @@ from ..utils.exceptions import DDDDOCRError
 from ..utils.validators import validate_model_config
 
 
+def _as_hsv_pairs(value: Any) -> Optional[List[Tuple[Tuple[int, int, int], Tuple[int, int, int]]]]:
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        pairs: List[Tuple[Tuple[int, int, int], Tuple[int, int, int]]] = []
+        for ranges in value.values():
+            points = [tuple(item) for item in ranges]
+            for index in range(0, max(len(points) - 1, 0), 2):
+                pairs.append((tuple(points[index]), tuple(points[index + 1])))
+        return pairs or None
+    return value
+
+
 class DdddOcr:
     """
     DDDDOCR主类 - 向后兼容版本
@@ -92,10 +105,13 @@ class DdddOcr:
         # 滑块引擎总是可用
         self.slide_engine = SlideEngine()
     
-    def classification(self, img: Union[bytes, str, pathlib.PurePath, Image.Image], 
+    def classification(self, img: Union[bytes, str, pathlib.PurePath, Image.Image],
                       png_fix: bool = False, probability: bool = False,
                       color_filter_colors: Optional[List[str]] = None,
-                      color_filter_custom_ranges: Optional[List[Tuple[Tuple[int, int, int], Tuple[int, int, int]]]] = None) -> Union[str, Dict[str, Any]]:
+                      color_filter_custom_ranges: Optional[List[Tuple[Tuple[int, int, int], Tuple[int, int, int]]]] = None,
+                      colors: Optional[List[str]] = None,
+                      custom_color_ranges: Optional[Any] = None,
+                      charset_range: Optional[Union[int, str, List[str]]] = None) -> Union[str, Dict[str, Any]]:
         """
         OCR识别方法
         
@@ -105,6 +121,9 @@ class DdddOcr:
             probability: 是否返回概率信息
             color_filter_colors: 颜色过滤预设颜色列表，如 ['red', 'blue']
             color_filter_custom_ranges: 自定义HSV颜色范围列表，如 [((0,50,50), (10,255,255))]
+            colors: color_filter_colors 的别名，兼容 README / API 文档
+            custom_color_ranges: color_filter_custom_ranges 的别名
+            charset_range: 可选字符集范围限制
         
         Returns:
             识别结果文本或包含概率信息的字典
@@ -117,21 +136,32 @@ class DdddOcr:
         
         if not self.ocr_engine:
             raise DDDDOCRError("OCR功能未初始化")
+
+        if not color_filter_colors:
+            color_filter_colors = colors
+        if not color_filter_colors:
+            color_filter_colors = None
+        if color_filter_custom_ranges is None:
+            color_filter_custom_ranges = custom_color_ranges
+        color_filter_custom_ranges = _as_hsv_pairs(color_filter_custom_ranges)
         
         return self.ocr_engine.predict(
             image=img,
             png_fix=png_fix,
             probability=probability,
             color_filter_colors=color_filter_colors,
-            color_filter_custom_ranges=color_filter_custom_ranges
+            color_filter_custom_ranges=color_filter_custom_ranges,
+            charset_range=charset_range
         )
     
-    def detection(self, img: Union[bytes, str, pathlib.PurePath, Image.Image]) -> List[List[int]]:
+    def detection(self, img: Union[bytes, str, pathlib.PurePath, Image.Image] = None,
+                  img_bytes: Union[bytes, str, pathlib.PurePath, Image.Image] = None) -> List[List[int]]:
         """
         目标检测方法
         
         Args:
             img: 图片数据
+            img_bytes: img 的别名，兼容旧 API 层参数名
             
         Returns:
             检测到的边界框列表
@@ -139,6 +169,11 @@ class DdddOcr:
         Raises:
             DDDDOCRError: 当功能未启用或检测失败时
         """
+        if img is None:
+            img = img_bytes
+        if img is None:
+            raise DDDDOCRError("必须提供检测图片")
+
         if not self.det:
             raise DDDDOCRError("当前识别类型为OCR")
         
@@ -147,9 +182,12 @@ class DdddOcr:
         
         return self.detection_engine.predict(img)
     
-    def slide_match(self, target_img: Union[bytes, str, pathlib.PurePath, Image.Image],
-                   background_img: Union[bytes, str, pathlib.PurePath, Image.Image],
-                   simple_target: bool = False) -> Dict[str, Any]:
+    def slide_match(self, target_img: Union[bytes, str, pathlib.PurePath, Image.Image] = None,
+                   background_img: Union[bytes, str, pathlib.PurePath, Image.Image] = None,
+                   simple_target: bool = False,
+                   target_bytes: Union[bytes, str, pathlib.PurePath, Image.Image] = None,
+                   background_bytes: Union[bytes, str, pathlib.PurePath, Image.Image] = None,
+                   flag: bool = False) -> Dict[str, Any]:
         """
         滑块匹配方法
         
@@ -157,6 +195,9 @@ class DdddOcr:
             target_img: 滑块图片
             background_img: 背景图片
             simple_target: 是否为简单滑块
+            target_bytes: target_img 的别名
+            background_bytes: background_img 的别名
+            flag: 兼容旧 API 的占位参数，当前不改变算法行为
             
         Returns:
             匹配结果字典
@@ -164,13 +205,22 @@ class DdddOcr:
         Raises:
             DDDDOCRError: 当匹配失败时
         """
+        if target_img is None:
+            target_img = target_bytes
+        if background_img is None:
+            background_img = background_bytes
+        if target_img is None or background_img is None:
+            raise DDDDOCRError("必须提供滑块图和背景图")
+
         if not self.slide_engine:
             raise DDDDOCRError("滑块功能未初始化")
         
         return self.slide_engine.slide_match(target_img, background_img, simple_target)
     
-    def slide_comparison(self, target_img: Union[bytes, str, pathlib.PurePath, Image.Image],
-                        background_img: Union[bytes, str, pathlib.PurePath, Image.Image]) -> Dict[str, Any]:
+    def slide_comparison(self, target_img: Union[bytes, str, pathlib.PurePath, Image.Image] = None,
+                        background_img: Union[bytes, str, pathlib.PurePath, Image.Image] = None,
+                        target_bytes: Union[bytes, str, pathlib.PurePath, Image.Image] = None,
+                        background_bytes: Union[bytes, str, pathlib.PurePath, Image.Image] = None) -> Dict[str, Any]:
         """
         滑块比较方法
         
@@ -184,6 +234,13 @@ class DdddOcr:
         Raises:
             DDDDOCRError: 当比较失败时
         """
+        if target_img is None:
+            target_img = target_bytes
+        if background_img is None:
+            background_img = background_bytes
+        if target_img is None or background_img is None:
+            raise DDDDOCRError("必须提供滑块图和背景图")
+
         if not self.slide_engine:
             raise DDDDOCRError("滑块功能未初始化")
         

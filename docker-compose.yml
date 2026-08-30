@@ -38,6 +38,8 @@ services:
       # 自定义模型配置
       - DDDDOCR_IMPORT_ONNX_PATH=${DDDDOCR_IMPORT_ONNX_PATH:-""} # 自定义模型路径
       - DDDDOCR_CHARSETS_PATH=${DDDDOCR_CHARSETS_PATH:-""}       # 自定义字符集路径
+      - DDDDOCR_ALLOW_PRIVATE_URLS=${DDDDOCR_ALLOW_PRIVATE_URLS:-false} # 是否允许拉取内网图片
+      - DDDDOCR_URL_TIMEOUT=${DDDDOCR_URL_TIMEOUT:-15}          # 按 URL 下载图片超时秒数
     
     # 卷挂载配置，用于持久化数据或提供自定义模型
     volumes:
