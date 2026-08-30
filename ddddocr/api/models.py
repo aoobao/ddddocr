@@ -34,7 +34,8 @@ class ToggleFeatureRequest(BaseModel):
 
 class OCRRequest(BaseModel):
     """OCR识别请求模型"""
-    image: str = Field(..., description="图片数据（base64编码）")
+    image: Optional[str] = Field(None, description="图片数据（base64编码，支持 data URI）")
+    url: Optional[str] = Field(None, description="可访问的 HTTP/HTTPS 图片地址")
     png_fix: bool = Field(False, description="是否修复PNG透明背景问题")
     probability: bool = Field(False, description="是否返回概率信息")
     color_filter_colors: Optional[List[str]] = Field(None, description="颜色过滤预设颜色列表")

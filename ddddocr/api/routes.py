@@ -8,8 +8,11 @@ import time
 import traceback
 from typing import Dict, Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File
 from fastapi.responses import JSONResponse, HTMLResponse
+
+from .models import *
+from .image_loader import decode_base64_image, fetch_image_from_url, load_image_bytes_from_upload
 
 from .models import *
 
@@ -78,19 +81,31 @@ def create_routes(app: FastAPI, service):
     
     @app.post("/ocr", response_model=APIResponse)
     async def ocr_recognition(request: OCRRequest):
-        """执行OCR识别"""
+        """执行OCR识别，支持 Base64（image）或 HTTP 图片地址（url）"""
         try:
             if not service.ocr_instance:
                 raise HTTPException(status_code=400, detail="OCR功能未初始化，请先调用 /initialize 接口")
             
             if "ocr" not in service.enabled_features:
                 raise HTTPException(status_code=400, detail="OCR功能已禁用")
-            
-            # 解码base64图片
-            try:
-                image_data = base64.b64decode(request.image)
-            except Exception:
-                raise HTTPException(status_code=400, detail="图片base64解码失败")
+
+            has_image = bool(request.image)
+            has_url = bool(request.url)
+            if has_image and has_url:
+                raise HTTPException(status_code=400, detail="image 和 url 只能传其中一个")
+            if not has_image and not has_url:
+                raise HTTPException(status_code=400, detail="请提供 image（Base64）或 url（HTTP 图片地址）")
+
+            if has_url:
+                try:
+                    image_data = fetch_image_from_url(request.url)
+                except Exception as exc:
+                    raise HTTPException(status_code=400, detail=f"下载图片失败: {exc}") from exc
+            else:
+                try:
+                    image_data = decode_base64_image(request.image)
+                except Exception:
+                    raise HTTPException(status_code=400, detail="图片base64解码失败")
             
             # 设置字符集范围
             if request.charset_range is not None:
@@ -112,6 +127,27 @@ def create_routes(app: FastAPI, service):
             
             return APIResponse(success=True, message="OCR识别成功", data=response_data.dict())
             
+        except HTTPException:
+            raise
+        except Exception as e:
+            return APIResponse(success=False, message=f"OCR识别失败: {str(e)}")
+
+    @app.post("/ocr/file", response_model=APIResponse)
+    async def ocr_recognition_file(file: UploadFile = File(...)):
+        """执行OCR识别 - 上传图片文件"""
+        try:
+            if not service.ocr_instance:
+                raise HTTPException(status_code=400, detail="OCR功能未初始化，请先调用 /initialize 接口")
+            if "ocr" not in service.enabled_features:
+                raise HTTPException(status_code=400, detail="OCR功能已禁用")
+            contents = await file.read()
+            try:
+                image_data = load_image_bytes_from_upload(contents)
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            result = service.ocr_instance.classification(image_data)
+            response_data = OCRResponse(text=result, probability=None)
+            return APIResponse(success=True, message="OCR识别成功", data=response_data.dict())
         except HTTPException:
             raise
         except Exception as e:

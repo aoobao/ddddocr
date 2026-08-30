@@ -160,8 +160,13 @@ service = DDDDOCRService()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
-    # 启动时初始化
+    # 启动时自动加载 OCR，便于直接调用识别接口
     print("DDDDOCR API服务启动中...")
+    try:
+        service.initialize(InitializeRequest(ocr=True, det=False))
+        print("OCR 模型已自动加载")
+    except Exception as exc:
+        print(f"OCR 自动初始化失败: {exc}")
     yield
     # 关闭时清理
     print("DDDDOCR API服务关闭中...")
